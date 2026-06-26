@@ -1,0 +1,9 @@
+# Ignore the Stockfish binaries folder
+stockfish/
+
+# Python environment & cache files
+__pycache__/
+*.pyc
+.env
+venv/
+.venv/
