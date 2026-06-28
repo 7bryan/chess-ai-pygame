@@ -15,6 +15,13 @@ COLORS = [pygame.Color("#eeeed2"), pygame.Color("#769656")]
 STOCKFISH_PATH = "stockfish/stockfish"
 AI_COLOR = chess.BLACK
 
+COLS = 7
+ROWS = 2
+
+# Order of pieces in image asset from left to right
+piece_order = ["R", "N", "B", "K", "Q", "N_alt", "P"]
+colors = ["W", "B"]  # Row 0 is White, Row 1 is Black
+
 
 def main():
     pygame.init()
@@ -36,6 +43,7 @@ def main():
         pygame.quit()
         sys.exit()
 
+    piece_images = load_image()
     while True:
         # Check game over status after the move
         if board.is_game_over():
@@ -49,14 +57,14 @@ def main():
                     pygame.quit()
                     sys.exit()
 
-            draw_board(screen, board)
+            draw_board(screen, board, piece_images)
             pygame.display.flip()
             clock.tick(30)
             continue
 
         # stockfish turn
         if board.turn == AI_COLOR:
-            draw_board(screen, board)
+            draw_board(screen, board, piece_images)
             pygame.display.flip()
 
             # query for the best move (0.1 seconds to think)
@@ -115,7 +123,7 @@ def main():
                     valid_destinations = []
 
         # Draw the board and pieces
-        draw_board(screen, board)
+        draw_board(screen, board, piece_images)
 
         # overlay the highlight over the base board if a piece is selected
         if selected_square is not None:
@@ -135,7 +143,7 @@ def main():
         clock.tick(30)
 
 
-def draw_board(screen, board):
+def draw_board(screen, board, piece_images):
     # Use standard system font for piece letters
     font = pygame.font.SysFont("Courier", 32, bold=True)
 
@@ -152,6 +160,7 @@ def draw_board(screen, board):
             # Draw Pieces using python-chess mapping
             square = chess.square(c, r)
             piece = board.piece_at(square)
+
             if piece is not None:
                 # Get unicode or standard character representation
                 text_surface = font.render(
@@ -167,7 +176,15 @@ def draw_board(screen, board):
                         (7 - r) * SQ_SIZE + SQ_SIZE // 2,
                     )
                 )
-                screen.blit(text_surface, text_rect)
+
+                # getting symbol
+                symbol = piece.symbol()
+                # get the coordinate
+                x_pos = c * SQ_SIZE
+                y_pos = (7 - r) * SQ_SIZE
+
+                # draw the image asset
+                screen.blit(piece_images[symbol], (x_pos, y_pos))
 
 
 def get_screen_coords(chess_square):
@@ -180,6 +197,57 @@ def get_screen_coords(chess_square):
     y = (7 - rank) * SQ_SIZE
 
     return x, y
+
+
+def load_image():
+    piece_images = {}
+
+    # rasterize the SVG at a high resolution so pieces stay crisp once
+    # they're scaled down to SQ_SIZE. pygame.SVG doesn't exist - the
+    # correct API is pygame.image.load_sized_svg(path, (width, height)).
+    RENDER_SCALE = 4
+    render_width = SQ_SIZE * COLS * RENDER_SCALE
+    render_height = SQ_SIZE * ROWS * RENDER_SCALE
+    sprite_sheet = pygame.image.load_sized_svg(
+        "assets/Chess-Pieces.svg", (render_width, render_height)
+    ).convert_alpha()
+
+    # define the grid layout based on the image dimensions
+    sheet_width, sheet_height = sprite_sheet.get_size()
+    # calculate dimensions of individual piece bounding box
+    piece_h = sheet_height // ROWS
+
+    for row in range(ROWS):
+        for col in range(COLS):
+            # dynamix float calculation to prevents pixel drift
+            x_start = int(col * (sheet_width / COLS))
+            x_end = int((col + 1) * (sheet_width / COLS))
+            current_piece_width = x_end - x_start
+
+            y = row * piece_h
+
+            # create precise bounding box
+            rect = pygame.Rect(x_start, y, current_piece_width, piece_h)
+
+            # slicing the individual piece out
+            raw_piece = sprite_sheet.subsurface(rect)
+
+            # scale it to fit the board square size (smoothscale avoids the
+            # jagged/aliased edges that transform.scale produces here)
+            scaled_piece = pygame.transform.smoothscale(raw_piece, (SQ_SIZE, SQ_SIZE))
+
+            # getting the letter symbol
+            symbol = piece_order[col]
+            if symbol == "N_alt":
+                symbol = "N"
+            if row == 1:
+                # if row 1 is black, convert the symbol to lowercase
+                symbol = symbol.lower()
+
+            # store in the dictionaries
+            piece_images[symbol] = scaled_piece
+
+    return piece_images
 
 
 if __name__ == "__main__":
